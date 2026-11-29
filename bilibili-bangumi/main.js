@@ -1422,12 +1422,12 @@ function biliLibraryCancelArtwork(state) {
 }
 
 function biliLibraryScheduleArtwork(state, pending) {
-  // The host serializes view events and timer callbacks. Return the list tree
-  // before fetching artwork, and yield between batches so events can run.
+  // Let the list render before the first batch. Subsequent timer callbacks
+  // still yield to queued view events without a fixed delay between batches.
   state.artworkTimer = flux.timers.setTimeout(async function () {
     state.artworkTimer = null;
     await biliLibraryArtworkBatch(state, pending);
-  }, 100);
+  }, pending ? 0 : 100);
 }
 
 async function biliLibraryArtworkBatch(state, pending) {
