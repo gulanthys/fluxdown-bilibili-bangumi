@@ -90,7 +90,7 @@ Open **Bilibili Library** from the activity bar in GPUI or Web. Paste share text
 
 **Home** opens with Bilibili recommendations and is available without signing in. **Following** requires sign-in and shows the creators you follow; open a creator to browse and select their uploads.
 
-The browse tabs and their filters appear above the account header so they stay within reach in short windows.
+The account header sits above the browse tabs, slightly inset on both sides.
 
 Watch history, favorites, and account likes require and reuse the plugin login state. Select entries and add them in batches of up to 20. A failed item does not re-enqueue items already created in the same batch. Regular creator submissions enqueue the part indicated by the list, or part 1 when unspecified; they do not enqueue the entire UGC collection. The `tasks` permission is used to create tasks and must be authorized in the client after upgrading.
 

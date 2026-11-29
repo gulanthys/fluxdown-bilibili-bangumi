@@ -1746,6 +1746,16 @@ function biliLibraryRender(state, ctx) {
   if (result && result.failed) parts.push(t('failed', { count: result.failed }));
   if (result && result.deferred) parts.push(t('deferred', { count: result.deferred }));
   return h('stack', { key: 'library', gap: 'sm', padding: 'md', grow: true },
+    h('stack', { key: 'header', direction: 'row', justify: 'between', align: 'center', wrap: true, padding: 'xs' },
+      h('stack', { direction: 'row', align: 'center' },
+        h('image', { key: 'logo', src: biliLibraryLogo, width: 32, height: 34 }),
+        h('heading', { key: 'title', text: 'Bilibili', level: 1 })),
+      state.uid ? h('stack', { key: 'account', direction: 'row', align: 'center' },
+        state.avatar ? h('image', { key: 'avatar', src: state.avatar, width: 36, height: 36 }) : null,
+        h('stack', { gap: 'none' },
+          h('text', { key: 'account-name', text: state.accountName || t('user'), weight: 'semibold' }),
+          h('text', { key: 'account-uid', text: t('uid', { uid: state.uid }), tone: 'muted', size: 'xs' })))
+        : h('text', { key: 'account-required', text: t('accountRequired'), tone: 'muted' })),
     h('stack', { key: 'navigation', direction: 'row', align: 'center', justify: 'between', wrap: true },
       state.reviewing ? h('heading', { key: 'review-title', text: t('review'), level: 2 }) :
         h('tabs', { key: 'sources', value: state.source, items: biliLibrarySources.map(function (source) {
@@ -1754,16 +1764,6 @@ function biliLibraryRender(state, ctx) {
       h('stack', { direction: 'row', align: 'center', wrap: true },
         !state.reviewing && refresh, actions)),
     !state.reviewing && filters.length > 0 && h('stack', { key: 'filters', direction: 'row', wrap: true, align: 'center' }, filters),
-    h('stack', { key: 'header', direction: 'row', justify: 'between', align: 'center', wrap: true },
-      h('stack', { direction: 'row', align: 'center' },
-        h('image', { key: 'logo', src: biliLibraryLogo, width: 32, height: 34 }),
-        h('heading', { key: 'title', text: 'Bilibili', level: 1 })),
-      state.uid ? h('stack', { key: 'account', direction: 'row', align: 'center' },
-        state.avatar ? h('image', { key: 'avatar', src: state.avatar, width: 36, height: 36 }) : null,
-        h('stack', { gap: 'xs' },
-          h('text', { key: 'account-name', text: state.accountName || t('user'), weight: 'semibold' }),
-          h('text', { key: 'account-uid', text: t('uid', { uid: state.uid }), tone: 'muted', size: 'xs' })))
-        : h('text', { key: 'account-required', text: t('accountRequired'), tone: 'muted' })),
     result && h('text', { key: 'enqueue-result', text: parts.join(biliLocale(locale) === 'zh' ? '' : ' '), tone: result.failed ? 'warning' : 'success' }),
     state.enqueueError ? h('callout', { key: 'enqueue-error', text: state.enqueueError, tone: 'danger' }) : null,
     h('divider', { key: 'list-top' }),
