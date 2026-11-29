@@ -1,7 +1,7 @@
 {
   "identity": "gulanthys@bilibili-bangumi",
   "name": "Bilibili",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "description": "Bilibili video, series, and subscription support for FluxDown.",
   "homepage": "https://github.com/gulanthys/fluxdown-bilibili-bangumi",
   "minAppVersion": "0.6.8",

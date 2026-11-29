@@ -6,7 +6,7 @@
 
 | FluxDown identity | 目录 | 版本 | 功能 |
 | --- | --- | --- | --- |
-| `gulanthys@bilibili-bangumi` | [`bilibili-bangumi/`](./bilibili-bangumi/) | `1.2.2` | FluxDown 0.6.8 兼容版：重设计 B 站活动页，支持封面、连续加载与批量选择 |
+| `gulanthys@bilibili-bangumi` | [`bilibili-bangumi/`](./bilibili-bangumi/) | `1.3.0` | FluxDown 0.6.8 兼容版：主页推荐、我的关注和更快的活动页加载 |
 
 ## 目录结构
 

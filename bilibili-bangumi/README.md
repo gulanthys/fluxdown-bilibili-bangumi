@@ -157,7 +157,9 @@ Playback URLs are short-lived. FluxDown re-resolves them on start or resume. Hos
 
 ## Version
 
-Current version: `1.2.2`
+Current version: `1.3.0`
+
+`1.3.0`: added Home recommendations and followed creators with paginated uploads; removed the creator collections tab without changing collection link resolution. Lists are selectable before artwork loads, cover batches no longer wait between requests, and browse controls are easier to reach in short Web windows. FluxDown 0.6.8 remains supported.
 
 `1.2.2`: redesigned the Bilibili activity with a sidebar icon, cover thumbnails, video metadata, append-only loading, and a compact selection toolbar. FluxDown 0.6.8 remains supported; round avatars, rounded covers, and a fixed toolbar while scrolling require a host with the corresponding rendering support.
 
