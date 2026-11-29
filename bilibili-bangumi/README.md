@@ -88,6 +88,8 @@ Episodes are named with the series title and episode number; extras and other se
 
 Open **Bilibili Library** from the activity bar in GPUI or Web. Paste share text or enter a BV, AV, EP, SS, or numeric AV ID, then choose **Add to queue**. Tasks are created paused and can be started from the downloads list after review.
 
+**Home** opens with Bilibili recommendations and is available without signing in. **Following** requires sign-in and shows the creators you follow; open a creator to browse and select their uploads.
+
 Watch history, favorites, and account likes require and reuse the plugin login state. Select entries and add them in batches of up to 20. A failed item does not re-enqueue items already created in the same batch. Regular creator submissions enqueue the part indicated by the list, or part 1 when unspecified; they do not enqueue the entire UGC collection. The `tasks` permission is used to create tasks and must be authorized in the client after upgrading.
 
 Video titles, metadata, and selection controls are available as soon as the list arrives. Once the list is shown, the avatar and cover thumbnails load in batches of up to four without a fixed pause between batches.

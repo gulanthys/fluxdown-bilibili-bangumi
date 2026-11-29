@@ -1,5 +1,5 @@
 // Account library browser. runtime.js supplies the authenticated API helpers.
-var biliLibrarySources = ['history', 'favorites', 'likes'];
+var biliLibrarySources = ['home', 'following', 'history', 'favorites', 'likes'];
 // Leave room under the host's 128-image quota for the avatar and the next request.
 var biliLibraryCoverLimit = 100;
 var biliLibraryArtworkBatchSize = 4;
@@ -9,6 +9,8 @@ var biliLibraryLogo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAiCAY
 var biliLibraryStrings = {
   en: {
     history: 'Watch history', favorites: 'Favorites', likes: 'Liked videos',
+    home: 'Home', following: 'Following', noFollowing: 'No creators followed yet.',
+    uploads: 'View uploads', backToFollowing: 'Back to following', moreFollowing: 'Load more creators',
     untitled: 'Untitled video', user: 'Bilibili user', unnamedFolder: 'Unnamed folder',
     needsLogin: 'Sign in to Bilibili or configure a cookie first.', invalidLogin: 'Your Bilibili session is no longer valid. Sign in again.',
     noResults: 'No downloadable videos.', loadError: 'Could not load content: {detail}',
@@ -24,6 +26,8 @@ var biliLibraryStrings = {
   },
   zh: {
     history: '观看历史', favorites: '收藏夹', likes: '点赞视频',
+    home: '主页', following: '我的关注', noFollowing: '还没有关注的 UP 主。',
+    uploads: '查看投稿', backToFollowing: '返回关注列表', moreFollowing: '加载更多关注',
     untitled: '未命名视频', user: 'Bilibili 用户', unnamedFolder: '未命名收藏夹',
     needsLogin: '请先登录 Bilibili 或配置 Cookie。', invalidLogin: 'Bilibili 登录状态无效，请重新登录。',
     noResults: '没有可下载的视频。', loadError: '加载失败：{detail}',
@@ -194,7 +198,34 @@ async function biliLibraryFolders(state) {
 
 async function biliLibraryFetch(state) {
   var data, rows = [];
-  if (state.source === 'history') {
+  if (state.source === 'home') {
+    data = await apiGet('/x/web-interface/index/top/feed/rcmd?' + biliLibraryQuery({
+      fresh_type: 3, ps: 20, fresh_idx: state.page, fresh_idx_1h: state.page,
+    }), state.ctx, state.cookie);
+    rows = data && data.item || [];
+    state.hasNext = rows.length >= 20;
+    rows = rows.filter(function (entry) { return /^BV[0-9a-z]+$/i.test(String(entry.bvid || '')); })
+      .map(function (entry) { return biliLibraryNormalizeVideo(entry, entry.title); });
+  } else if (state.source === 'following') {
+    if (state.creator) {
+      data = await apiGetWbi('/x/space/wbi/arc/search', {
+        mid: state.creator.mid, ps: 20, pn: state.page, order: 'pubdate', platform: 'web', web_location: '1550101',
+      }, state.ctx, state.cookie);
+      rows = data && data.list && data.list.vlist || [];
+      var count = data && data.page && data.page.count;
+      state.hasNext = rows.length > 0 && (count == null ? rows.length >= 20 : state.page * 20 < Number(count));
+      rows = rows.map(function (entry) { return biliLibraryNormalizeVideo(entry, entry.title); });
+    } else {
+      data = await apiGet('/x/relation/followings?' + biliLibraryQuery({ vmid: state.uid, pn: state.page, ps: 20 }),
+        state.ctx, state.cookie);
+      rows = data && data.list || [];
+      state.hasNext = rows.length > 0 && (data.total == null ? rows.length >= 20 : state.page * 20 < Number(data.total));
+      rows = rows.filter(function (entry) { return /^[1-9]\d*$/.test(String(entry.mid)); }).map(function (entry) {
+        return { url: 'https://space.bilibili.com/' + entry.mid, mid: String(entry.mid),
+          title: biliLibraryText(entry.uname), cover: biliLibraryText(entry.face) };
+      });
+    }
+  } else if (state.source === 'history') {
     var cursor = state.nextCursor || { max: 0, view_at: 0, business: '' };
     var path = '/x/web-interface/history/cursor?' + biliLibraryQuery({ type: 'archive', ps: 20, max: cursor.max, view_at: cursor.view_at, business: cursor.business || '' });
     data = await apiGet(path, state.ctx, state.cookie);
@@ -256,7 +287,11 @@ async function biliLibraryLoad(state, reset, keepFilters) {
   state.empty = false;
   state.ctx.refresh();
   try {
-    if (!state.uid) await biliLibraryGetUser(state);
+    if (state.source === 'home') {
+      if (!state.uid) state.cookie = await effectiveCookie(state.ctx);
+    } else if (!state.uid) {
+      await biliLibraryGetUser(state);
+    }
     if (reset && !keepFilters && state.source === 'favorites') await biliLibraryFolders(state);
     var items = await biliLibraryFetch(state);
     if (!reset && state.items.length) {
@@ -279,10 +314,11 @@ async function biliLibraryLoad(state, reset, keepFilters) {
 
 function biliLibraryState(ctx) {
   return {
-    ctx: ctx, source: 'history', busy: false, error: null, empty: false, accountName: '', uid: '', cookie: '', avatar: '',
+    ctx: ctx, source: 'home', busy: false, error: null, empty: false, accountName: '', uid: '', cookie: '', avatar: '',
     avatarUrl: '', artworkTimer: null,
     page: 1, hasNext: false, listRevision: 0, nextCursor: null,
     folders: [], folderId: '', items: [], covers: new Map(), selected: {}, queued: {},
+    creator: null,
     enqueueBusy: false, enqueueResult: null, enqueueError: '', reviewing: false,
   };
 }
@@ -301,7 +337,7 @@ function biliLibrarySelect(state, url, checked) {
   if (!checked) delete state.selected[url];
   else {
     var item = state.items.find(function (item) { return item.url === url; });
-    if (item) state.selected[url] = item;
+    if (item && !item.mid) state.selected[url] = item;
   }
   if (!Object.keys(state.selected).length) state.reviewing = false;
 }
@@ -349,6 +385,10 @@ function biliLibraryRender(state, ctx) {
     h('button', { key: 'enqueue-button', text: state.enqueueBusy ? t('enqueueing') : t('enqueue', { count: selected.length }),
       variant: 'primary', disabled: state.enqueueBusy }));
   var filters = [];
+  if (state.source === 'following' && state.creator) {
+    filters.push(h('button', { key: 'following-back', text: t('backToFollowing'), disabled: state.busy }),
+      h('text', { key: 'creator-name', text: state.creator.title || t('uid', { uid: state.creator.mid }) }));
+  }
   if (state.source === 'favorites' && state.folders.length) {
     filters.push(h('text', { key: 'folder-label', text: t('folder'), tone: 'muted' }),
       h('select', { key: 'folders', value: state.folderId, options: state.folders.map(function (folder) {
@@ -359,6 +399,12 @@ function biliLibraryRender(state, ctx) {
   var rows = (state.reviewing ? selected.map(function (url) { return state.selected[url]; }) : state.items).map(function (item) {
     var key = encodeURIComponent(item.url);
     var cover = state.covers.get(item.cover);
+    if (item.mid) {
+      return h('stack', { key: 'creator-' + item.mid, direction: 'row', gap: 'md', align: 'center', padding: 'xs' },
+        h('image', { key: 'creator-face', src: cover || biliLibraryLogo, width: 40, height: 40 }),
+        h('text', { key: 'creator-title', text: item.title || t('uid', { uid: item.mid }), weight: 'semibold' }),
+        h('button', { key: 'uploads-' + item.mid, text: t('uploads'), disabled: state.busy }));
+    }
     var queued = !!state.queued[item.url];
     var part = item.part || (item.page ? t('part', { number: item.page }) : item.episode ? t('episode') : '');
     var watched = item.progress === -1 ? t('complete') : item.progress ? t('watched', { time: item.progress }) : '';
@@ -406,10 +452,11 @@ function biliLibraryRender(state, ctx) {
       rows.length > 0 && h('stack', { key: 'rows', gap: 'sm' }, rows),
       !state.reviewing && state.error && h('callout', { key: 'error', text: t(state.error.key, state.error.params), tone: 'danger' }),
       !state.reviewing && state.empty && !state.busy && h('empty', { key: 'message',
-        title: t('noResults') }),
+        title: t(state.source === 'following' && !state.creator ? 'noFollowing' : 'noResults') }),
       !state.reviewing && (state.busy || state.hasNext) && h('stack', { key: 'list-end', align: 'center', padding: 'md' },
         state.busy ? h('spinner', { key: 'loading', label: t('reading') })
-          : state.items.length < biliLibraryItemLimit ? h('button', { key: 'more', text: t('more') })
+          : state.items.length < biliLibraryItemLimit ? h('button', { key: 'more',
+            text: t(state.source === 'following' && !state.creator ? 'moreFollowing' : 'more') })
           : h('text', { key: 'list-limit', text: t('limit', { count: biliLibraryItemLimit }), tone: 'muted' }))));
 }
 
@@ -427,12 +474,28 @@ flux.ui.view('library', {
     if (node === 'sources' && ev.type === 'change') {
       if (biliLibrarySources.indexOf(ev.value) >= 0 && ev.value !== state.source) {
         state.source = ev.value;
+        state.creator = null;
         state.ctx = ctx;
         await biliLibraryLoad(state, true);
       }
       return;
     }
     if (node === 'refresh' && ev.type === 'press') {
+      state.ctx = ctx;
+      await biliLibraryLoad(state, true);
+      return;
+    }
+    if (state.source === 'following' && ev.type === 'press' &&
+        (node === 'following-back' || node.indexOf('uploads-') === 0)) {
+      if (node === 'following-back') {
+        if (!state.creator) return;
+        state.creator = null;
+      } else {
+        if (state.creator) return;
+        var creator = state.items.find(function (item) { return item.mid === node.slice(8); });
+        if (!creator) return;
+        state.creator = creator;
+      }
       state.ctx = ctx;
       await biliLibraryLoad(state, true);
       return;

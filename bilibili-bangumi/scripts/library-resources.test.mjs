@@ -35,7 +35,7 @@ function artworkTimers() {
   };
 }
 
-test('library shows three account sources and keeps selections when switching tabs', async () => {
+test('library opens on recommendations and keeps selections across following and account tabs', async () => {
   const views = new Map(), images = [];
   const timers = artworkTimers();
   const ctx = { locale: 'zh', refresh() {}, images: {
@@ -47,11 +47,22 @@ test('library shows three account sources and keeps selections when switching ta
     release: async () => {},
   } };
   const json = data => ({ status: 200, body: JSON.stringify({ code: 0, data }) });
-  const flux = { settings: { cookies: 'SESSDATA=test' }, storage: { get: async () => null },
+  const flux = { settings: { cookies: 'SESSDATA=test' }, storage: {
+    get: async key => key === 'bilibili.wbi.keys' ? JSON.stringify({ mixinKey: 'test', expiresAt: Date.now() + 60000 }) : null,
+  },
     timers,
     ui: { h: uiNode, view: (id, def) => views.set(id, def) },
     fetch: async ({ url }) => {
       const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith('/rcmd')) return json({ item: [{ bvid: 'BV1nfj86AEAo', title: 'Recommended video' }] });
+      if (pathname.endsWith('/followings')) {
+        assert.equal(searchParams.get('vmid'), '42');
+        return json({ total: 21, list: searchParams.get('pn') === '2' ? [{ mid: 8, uname: 'Second creator' }] : [{ mid: 7, uname: 'Creator' }] });
+      }
+      if (pathname.endsWith('/arc/search')) {
+        assert.equal(searchParams.get('mid'), '8');
+        return json({ page: { count: 1 }, list: { vlist: [{ aid: 34, title: 'Creator upload' }] } });
+      }
       if (pathname.endsWith('/nav')) return json({ isLogin: true, mid: 42, uname: 'Tester', face: '//i0.hdslb.com/avatar.jpg' });
       if (pathname.endsWith('/cursor')) return json({ list: [] });
       if (pathname.endsWith('/list-all')) return json({ list: [{ id: 1, title: 'One' }, { id: 2, title: 'Two' }] });
@@ -67,7 +78,18 @@ test('library shows three account sources and keeps selections when switching ta
   const view = views.get('library'), state = await view.init(ctx);
   const event = (node, value) => view.event(state, { node, type: 'change', value }, ctx);
   const render = () => view.render(state, ctx);
-  assert.deepEqual(Array.from(uiProps(render(), 'sources').items, item => item.value), ['history', 'favorites', 'likes']);
+  const press = node => view.event(state, { node, type: 'press' }, ctx);
+  assert.deepEqual(Array.from(uiProps(render(), 'sources').items, item => item.value), ['home', 'following', 'history', 'favorites', 'likes']);
+  assert.equal(uiProps(render(), 'media-title').text, 'Recommended video');
+  await event('sources', 'following');
+  assert.equal(uiProps(render(), 'creator-title').text, 'Creator');
+  await press('more');
+  assert.ok(uiProps(render(), 'uploads-8'));
+  await press('uploads-8');
+  assert.equal(uiProps(render(), 'media-title').text, 'Creator upload');
+  assert.ok(uiProps(render(), 'toggle-' + encodeURIComponent('https://www.bilibili.com/video/av34?p=1')));
+  await press('following-back');
+  assert.equal(uiProps(render(), 'creator-title').text, 'Creator');
   assert.equal(uiProps(render(), 'account-uid').text, 'UID 42');
   assert.equal(uiProps(render(), 'account-name').text, 'Tester');
   await timers.next();
@@ -118,6 +140,7 @@ test('history and pagination publish selectable rows without waiting for artwork
     ui: { h: uiNode, view: (id, def) => views.set(id, def) },
     async fetch({ url }) {
       const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith('/rcmd')) return json({ item: [] });
       if (pathname.endsWith('/nav')) return json({ isLogin: true, mid: 42, face: '//i0.hdslb.com/avatar.jpg' });
       if (pathname.endsWith('/cursor')) {
         return searchParams.get('max') === '7'
@@ -129,6 +152,7 @@ test('history and pagination publish selectable rows without waiting for artwork
     },
   } });
   const view = views.get('library'), state = await view.init(ctx);
+  await view.event(state, { node: 'sources', type: 'change', value: 'history' }, ctx);
   const render = () => view.render(state, ctx);
   const row = id => uiProps(render(), 'media-' + encodeURIComponent('https://www.bilibili.com/video/av' + id + '?p=1'));
   const toggle = id => 'toggle-' + encodeURIComponent('https://www.bilibili.com/video/av' + id + '?p=1');
@@ -174,6 +198,7 @@ test('loading more appends history with playback details and preserves selection
     ui: { h: uiNode, view: (id, def) => { library[id] = def; } },
     fetch: async ({ url }) => {
       const json = data => ({ status: 200, body: JSON.stringify({ code: 0, data }) });
+      if (url.includes('/rcmd')) return json({ item: [] });
       if (url.includes('/nav')) return json({ isLogin: true, mid: 42, uname: 'Tester' });
       const second = url.includes('max=7');
       const item = (page, progress) => ({
@@ -193,6 +218,7 @@ test('loading more appends history with playback details and preserves selection
   vm.runInNewContext(main, { flux });
   const view = library.library;
   const state = await view.init(ctx);
+  await view.event(state, { node: 'sources', type: 'change', value: 'history' }, ctx);
   const press = name => view.event(state, { node: 'root/' + name, type: 'press' }, ctx);
   const first = 'https://www.bilibili.com/video/BV1nfj86AEAo?p=1';
   const second = first.replace('p=1', 'p=2');
