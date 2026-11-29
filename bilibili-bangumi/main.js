@@ -1746,6 +1746,14 @@ function biliLibraryRender(state, ctx) {
   if (result && result.failed) parts.push(t('failed', { count: result.failed }));
   if (result && result.deferred) parts.push(t('deferred', { count: result.deferred }));
   return h('stack', { key: 'library', gap: 'sm', padding: 'md', grow: true },
+    h('stack', { key: 'navigation', direction: 'row', align: 'center', justify: 'between', wrap: true },
+      state.reviewing ? h('heading', { key: 'review-title', text: t('review'), level: 2 }) :
+        h('tabs', { key: 'sources', value: state.source, items: biliLibrarySources.map(function (source) {
+          return { value: source, label: t(source) };
+        }) }),
+      h('stack', { direction: 'row', align: 'center', wrap: true },
+        !state.reviewing && refresh, actions)),
+    !state.reviewing && filters.length > 0 && h('stack', { key: 'filters', direction: 'row', wrap: true, align: 'center' }, filters),
     h('stack', { key: 'header', direction: 'row', justify: 'between', align: 'center', wrap: true },
       h('stack', { direction: 'row', align: 'center' },
         h('image', { key: 'logo', src: biliLibraryLogo, width: 32, height: 34 }),
@@ -1756,14 +1764,6 @@ function biliLibraryRender(state, ctx) {
           h('text', { key: 'account-name', text: state.accountName || t('user'), weight: 'semibold' }),
           h('text', { key: 'account-uid', text: t('uid', { uid: state.uid }), tone: 'muted', size: 'xs' })))
         : h('text', { key: 'account-required', text: t('accountRequired'), tone: 'muted' })),
-    h('stack', { key: 'navigation', direction: 'row', align: 'center', justify: 'between', wrap: true },
-      state.reviewing ? h('heading', { key: 'review-title', text: t('review'), level: 2 }) :
-        h('tabs', { key: 'sources', value: state.source, items: biliLibrarySources.map(function (source) {
-          return { value: source, label: t(source) };
-        }) }),
-      h('stack', { direction: 'row', align: 'center', wrap: true },
-        !state.reviewing && refresh, actions)),
-    !state.reviewing && filters.length > 0 && h('stack', { key: 'filters', direction: 'row', wrap: true, align: 'center' }, filters),
     result && h('text', { key: 'enqueue-result', text: parts.join(biliLocale(locale) === 'zh' ? '' : ' '), tone: result.failed ? 'warning' : 'success' }),
     state.enqueueError ? h('callout', { key: 'enqueue-error', text: state.enqueueError, tone: 'danger' }) : null,
     h('divider', { key: 'list-top' }),
