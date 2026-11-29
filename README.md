@@ -6,7 +6,7 @@
 
 | FluxDown identity | 目录 | 版本 | 功能 |
 | --- | --- | --- | --- |
-| `gulanthys@bilibili-bangumi` | [`bilibili-bangumi/`](./bilibili-bangumi/) | `1.3.0` | FluxDown 0.6.8 兼容版：主页推荐、我的关注和更快的活动页加载 |
+| `gulanthys@bilibili-bangumi` | [`bilibili-bangumi/`](./bilibili-bangumi/) | `1.3.1` | FluxDown 0.6.8 兼容版：调整活动页页眉位置与留白 |
 
 ## 目录结构
 
