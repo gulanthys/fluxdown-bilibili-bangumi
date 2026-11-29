@@ -1321,6 +1321,7 @@ function normalizeBiliInput(input) {
 var biliLibrarySources = ['history', 'favorites', 'likes', 'collections'];
 // Leave room under the host's 128-image quota for the avatar and the next request.
 var biliLibraryCoverLimit = 100;
+var biliLibraryArtworkBatchSize = 4;
 var biliLibraryItemLimit = 400;
 // Transparent 32×34 PNG: the Bilibili TV mark, independent of network access.
 var biliLibraryLogo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAiCAYAAAA+stv/AAAA0ElEQVR42u2XwQ3EMAgE6WxLo6NrwQ1dD8nnIuURmwVjGUX34AfsJMZgRD5f2Wp/AMPh+FlUwI4nE7SAeMsAQBDiLo7ZGrhDKOGvtLijCNmkXliRxN8aOy7iS7IMLMAK8T6EIY6EZjPOuVjczv3QdLLFexBdACzs/WAAVg+gMIASPkwTcgPow3Wyko9AXABMQi9wCEADZ60ZAKWKcHRdEYifBrimXiMLlAaAczR7RjDViFgITPgfJYfR9nFc4kFS4kk2U2j+uOqb0fbd8P3r+Qn0tdS2sZm1AQAAAABJRU5ErkJggg==';
@@ -1414,17 +1415,52 @@ async function biliLibraryImage(ctx, url, width, height, circle) {
   }
 }
 
-async function biliLibraryCovers(state, items) {
-  var previous = state.covers;
-  var recent = items.slice(-biliLibraryCoverLimit);
-  var covers = await Promise.all(recent.map(function (item) {
-    return previous.has(item.url) ? previous.get(item.url) : biliLibraryImage(state.ctx, item.cover, 192, 108);
-  }));
-  state.covers = new Map(recent.map(function (item, i) { return [item.url, covers[i]]; }));
-  var retained = new Set(covers);
-  retained.add(state.avatar);
-  var expired = Array.from(new Set(previous.values())).filter(function (src) { return src && !retained.has(src); });
-  await Promise.allSettled(expired.map(function (src) { return state.ctx.images.release(src); }));
+function biliLibraryCancelArtwork(state) {
+  if (state.artworkTimer === null) return;
+  flux.timers.clear(state.artworkTimer);
+  state.artworkTimer = null;
+}
+
+function biliLibraryScheduleArtwork(state, pending) {
+  // The host serializes view events and timer callbacks. Return the list tree
+  // before fetching artwork, and yield between batches so events can run.
+  state.artworkTimer = flux.timers.setTimeout(async function () {
+    state.artworkTimer = null;
+    await biliLibraryArtworkBatch(state, pending);
+  }, 100);
+}
+
+async function biliLibraryArtworkBatch(state, pending) {
+  var loadAvatar = !pending && state.avatarUrl && !state.avatar;
+  if (!pending) {
+    var recent = new Set(state.items.slice(-biliLibraryCoverLimit).map(function (item) { return item.cover; }));
+    recent.delete('');
+    var expired = new Set();
+    var retained = new Set([state.avatar]);
+    state.covers.forEach(function (src, url) {
+      if (recent.has(url)) retained.add(src);
+      else {
+        state.covers.delete(url);
+        expired.add(src);
+      }
+    });
+    await Promise.allSettled(Array.from(expired).filter(function (src) { return !retained.has(src); })
+      .map(function (src) { return state.ctx.images.release(src); }));
+    pending = Array.from(recent).filter(function (url) { return !state.covers.has(url); });
+  }
+  var batch = pending.splice(0, biliLibraryArtworkBatchSize - (loadAvatar ? 1 : 0));
+  var jobs = batch.map(async function (url) {
+    var src = await biliLibraryImage(state.ctx, url, 192, 108);
+    if (src) state.covers.set(url, src);
+    return src;
+  });
+  if (loadAvatar) {
+    jobs.push(biliLibraryImage(state.ctx, state.avatarUrl, 72, 72, true).then(function (src) {
+      return state.avatar = src;
+    }));
+  }
+  if ((await Promise.all(jobs)).some(Boolean)) state.ctx.refresh();
+  if (pending.length) biliLibraryScheduleArtwork(state, pending);
 }
 
 function biliLibraryNormalizeVideo(raw, fallback) {
@@ -1463,7 +1499,7 @@ async function biliLibraryGetUser(state) {
   state.cookie = cookie;
   state.uid = String(nav.mid || nav.id);
   state.accountName = biliLibraryText(nav.uname);
-  state.avatar = await biliLibraryImage(state.ctx, nav.face, 72, 72, true);
+  state.avatarUrl = biliLibraryText(nav.face);
 }
 
 async function biliLibraryFolders(state) {
@@ -1571,6 +1607,7 @@ async function biliLibraryFetch(state) {
 
 async function biliLibraryLoad(state, reset, keepFilters) {
   if (state.busy) return;
+  biliLibraryCancelArtwork(state);
   if (reset) {
     state.page = 1;
     state.listRevision++;
@@ -1599,19 +1636,22 @@ async function biliLibraryLoad(state, reset, keepFilters) {
     }
     state.items = items.slice(0, biliLibraryItemLimit);
     state.empty = !state.items.length;
-    await biliLibraryCovers(state, state.items);
     return true;
   } catch (error) {
     state.error = biliLibraryErrorMessage(error, 'loadError');
   } finally {
     state.busy = false;
     state.ctx.refresh();
+    if (state.ctx.images && (state.items.length || state.covers.size || (state.avatarUrl && !state.avatar))) {
+      biliLibraryScheduleArtwork(state);
+    }
   }
 }
 
 function biliLibraryState(ctx) {
   return {
     ctx: ctx, source: 'history', busy: false, error: null, empty: false, accountName: '', uid: '', cookie: '', avatar: '',
+    avatarUrl: '', artworkTimer: null,
     page: 1, hasNext: false, listRevision: 0, nextCursor: null,
     folders: [], folderId: '', collections: [], collectionId: '', items: [], covers: new Map(), selected: {}, queued: {},
     enqueueBusy: false, enqueueResult: null, enqueueError: '', reviewing: false,
@@ -1703,7 +1743,7 @@ function biliLibraryRender(state, ctx) {
   var refresh = h('button', { key: 'refresh', text: t('refresh'), variant: 'ghost', disabled: state.busy });
   var rows = (state.reviewing ? selected.map(function (url) { return state.selected[url]; }) : state.items).map(function (item) {
     var key = encodeURIComponent(item.url);
-    var cover = state.covers.get(item.url);
+    var cover = state.covers.get(item.cover);
     var queued = !!state.queued[item.url];
     var part = item.part || (item.page ? t('part', { number: item.page }) : item.episode ? t('episode') : '');
     var watched = item.progress === -1 ? t('complete') : item.progress ? t('watched', { time: item.progress }) : '';
@@ -1765,6 +1805,7 @@ flux.ui.view('library', {
     return state;
   },
   render(state, ctx) { return biliLibraryRender(state, ctx); },
+  dispose: biliLibraryCancelArtwork,
   async event(state, ev, ctx) {
     var node = String(ev.node || '').split('/').pop();
     if (state.busy) return;

@@ -19,8 +19,25 @@ function uiProps(node, key) {
   }
 }
 
+function artworkTimers() {
+  const callbacks = new Map();
+  let id = 0;
+  return {
+    setTimeout(fn) { callbacks.set(++id, fn); return id; },
+    clear(id) { callbacks.delete(id); },
+    async next() {
+      const entry = callbacks.entries().next().value;
+      if (!entry) return false;
+      callbacks.delete(entry[0]);
+      await entry[1]();
+      return true;
+    },
+  };
+}
+
 test('folder and collection pickers show the selected source without losing an earlier selection', async () => {
   const views = new Map(), images = [];
+  const timers = artworkTimers();
   const ctx = { locale: 'zh', refresh() {}, images: {
     load: async ({ url, circle, cornerRadius }) => {
       if (circle) throw new Error('unknown field `circle`');
@@ -31,6 +48,7 @@ test('folder and collection pickers show the selected source without losing an e
   } };
   const json = data => ({ status: 200, body: JSON.stringify({ code: 0, data }) });
   const flux = { settings: { cookies: 'SESSDATA=test' }, storage: { get: async () => null },
+    timers,
     ui: { h: uiNode, view: (id, def) => views.set(id, def) },
     fetch: async ({ url }) => {
       const { pathname, searchParams } = new URL(url);
@@ -55,12 +73,14 @@ test('folder and collection pickers show the selected source without losing an e
   const render = () => view.render(state, ctx);
   assert.equal(uiProps(render(), 'account-uid').text, 'UID 42');
   assert.equal(uiProps(render(), 'account-name').text, 'Tester');
+  await timers.next();
   assert.equal(uiProps(render(), 'avatar').src, 'flux-image:avatar.jpg');
   assert.equal(uiProps(render(), 'batch'), undefined);
   await event('sources', 'favorites');
   await event('folders', '2');
   assert.equal(uiProps(render(), 'media-title').text, 'Folder 2');
   assert.equal(uiProps(render(), 'media-details').text, 'Author');
+  await timers.next();
   assert.equal(uiProps(render(), 'cover').src, 'flux-image:rounded-cover.jpg');
   assert.ok(images.includes('https://i1.hdslb.com/cover.jpg'));
   await event('toggle-' + encodeURIComponent('https://www.bilibili.com/video/av2?p=1'), true);
@@ -77,6 +97,78 @@ test('folder and collection pickers show the selected source without losing an e
   await view.event(state, { node: 'remove-' + encodeURIComponent('https://www.bilibili.com/video/av2?p=1'), type: 'press' }, ctx);
   assert.equal(uiProps(render(), 'batch'), undefined);
   assert.equal(uiProps(render(), 'media-title').text, 'Season 4');
+});
+
+test('history and pagination publish selectable rows without waiting for artwork', async () => {
+  const views = new Map(), requests = [], released = [];
+  const timers = artworkTimers();
+  const slow = Promise.withResolvers();
+  const batchStarted = Promise.withResolvers();
+  const ctx = { refresh() {}, images: {
+    async load({ url }) {
+      const name = url.split('/').pop();
+      requests.push(name);
+      if (name === 'avatar.jpg') batchStarted.resolve();
+      if (name === '1.jpg') throw new Error('CDN unavailable');
+      await slow.promise;
+      return 'flux-image:' + name;
+    },
+    async release(src) { released.push(src); },
+  } };
+  const history = (id, coverId = id) => ({
+    title: 'Video ' + id, cover: 'https://i0.hdslb.com/' + coverId + '.jpg',
+    history: { business: 'archive', oid: id },
+  });
+  const json = data => ({ status: 200, body: JSON.stringify({ code: 0, data }) });
+  vm.runInNewContext(main, { flux: {
+    timers, settings: { cookies: 'SESSDATA=test' }, storage: { get: async () => null },
+    ui: { h: uiNode, view: (id, def) => views.set(id, def) },
+    async fetch({ url }) {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith('/nav')) return json({ isLogin: true, mid: 42, face: '//i0.hdslb.com/avatar.jpg' });
+      if (pathname.endsWith('/cursor')) {
+        return searchParams.get('max') === '7'
+          ? json({ list: [history(6), history(7, 6)] })
+          : json({ cursor: { max: 7, view_at: 99 }, list: [1, 2, 3, 4, 5].map(id => history(id)) });
+      }
+      if (pathname.endsWith('/like/video')) return json([{ aid: 8, title: 'Liked video', cover: 'https://i0.hdslb.com/8.jpg' }]);
+      throw new Error('Unexpected URL: ' + url);
+    },
+  } });
+  const view = views.get('library'), state = await view.init(ctx);
+  const render = () => view.render(state, ctx);
+  const row = id => uiProps(render(), 'media-' + encodeURIComponent('https://www.bilibili.com/video/av' + id + '?p=1'));
+  const toggle = id => 'toggle-' + encodeURIComponent('https://www.bilibili.com/video/av' + id + '?p=1');
+  assert.equal(uiProps(render(), 'media-title').text, 'Video 1');
+  assert.ok(uiProps(render(), 'more'));
+  assert.ok(uiProps(render(), 'missing-cover'));
+  await view.event(state, { node: 'more', type: 'press' }, ctx);
+  assert.ok(row(7));
+  await view.event(state, { node: toggle(7), type: 'change', value: true }, ctx);
+  assert.equal(uiProps(render(), toggle(7)).checked, true);
+  assert.deepEqual(requests, []);
+
+  const firstBatch = timers.next();
+  await Promise.race([batchStarted.promise, firstBatch]);
+  assert.deepEqual(requests, ['1.jpg', '2.jpg', '3.jpg', 'avatar.jpg']);
+  slow.resolve();
+  await firstBatch;
+  assert.equal(uiProps(render(), 'cover').src, 'flux-image:2.jpg');
+  await timers.next();
+  assert.deepEqual(requests.slice(4), ['4.jpg', '5.jpg', '6.jpg']);
+
+  await view.event(state, { node: 'refresh', type: 'press' }, ctx);
+  await view.event(state, { node: 'sources', type: 'change', value: 'likes' }, ctx);
+  assert.equal(uiProps(render(), 'media-title').text, 'Liked video');
+  await timers.next();
+  assert.equal(await timers.next(), false);
+  assert.deepEqual(requests.slice(4), ['4.jpg', '5.jpg', '6.jpg', '8.jpg']);
+  assert.deepEqual(released.sort(), ['2', '3', '4', '5', '6'].map(id => 'flux-image:' + id + '.jpg'));
+  assert.equal(uiProps(render(), 'cover').src, 'flux-image:8.jpg');
+
+  await view.event(state, { node: 'refresh', type: 'press' }, ctx);
+  view.dispose(state);
+  assert.equal(await timers.next(), false);
 });
 
 test('loading more appends history with playback details and preserves selection through a failed batch', async () => {

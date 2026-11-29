@@ -90,6 +90,8 @@ Open **Bilibili Library** from the activity bar in GPUI or Web. Paste share text
 
 Watch history, favorites, and account likes reuse the plugin login state; a public creator collection can be specified by UID. Select entries and add them in batches of up to 20. A failed item does not re-enqueue items already created in the same batch. Regular creator submissions enqueue the part indicated by the list, or part 1 when unspecified; they do not enqueue the entire UGC collection. Login is required to use content from your own account. The `tasks` permission is used to create tasks and must be authorized in the client after upgrading.
 
+Video titles, metadata, and selection controls are available as soon as the list arrives. The avatar and cover thumbnails load separately in small batches; a slow or unavailable image does not delay the list.
+
 ## Parsing flow
 
 The plugin operates in two stages:
