@@ -35,7 +35,7 @@ function artworkTimers() {
   };
 }
 
-test('folder and collection pickers show the selected source without losing an earlier selection', async () => {
+test('library shows three account sources and keeps selections when switching tabs', async () => {
   const views = new Map(), images = [];
   const timers = artworkTimers();
   const ctx = { locale: 'zh', refresh() {}, images: {
@@ -59,11 +59,7 @@ test('folder and collection pickers show the selected source without losing an e
         const id = searchParams.get('media_id');
         return json({ medias: [{ id, title: 'Folder ' + id, cover: 'http://i1.hdslb.com/cover.jpg', upper: { name: 'Author' } }] });
       }
-      if (pathname.endsWith('/seasons_series_list')) {
-        return json({ page: { total: 21 }, seasons_list: searchParams.get('page_num') === '2'
-          ? [{ id: 3, name: 'Season' }, { id: 4, name: 'Other' }] : [{ id: 3, name: 'Season' }] });
-      }
-      if (pathname.endsWith('/seasons_archives_list')) return json({ archives: [{ aid: 4, title: 'Season ' + searchParams.get('season_id') }] });
+      if (pathname.endsWith('/like/video')) return json([{ aid: 4, title: 'Liked video' }]);
       throw new Error('Unexpected URL: ' + url);
     },
   };
@@ -71,6 +67,7 @@ test('folder and collection pickers show the selected source without losing an e
   const view = views.get('library'), state = await view.init(ctx);
   const event = (node, value) => view.event(state, { node, type: 'change', value }, ctx);
   const render = () => view.render(state, ctx);
+  assert.deepEqual(Array.from(uiProps(render(), 'sources').items, item => item.value), ['history', 'favorites', 'likes']);
   assert.equal(uiProps(render(), 'account-uid').text, 'UID 42');
   assert.equal(uiProps(render(), 'account-name').text, 'Tester');
   await timers.next();
@@ -84,19 +81,15 @@ test('folder and collection pickers show the selected source without losing an e
   assert.equal(uiProps(render(), 'cover').src, 'flux-image:rounded-cover.jpg');
   assert.ok(images.includes('https://i1.hdslb.com/cover.jpg'));
   await event('toggle-' + encodeURIComponent('https://www.bilibili.com/video/av2?p=1'), true);
-  await event('sources', 'collections');
-  await view.event(state, { node: 'collections-more', type: 'press' }, ctx);
-  assert.equal(uiProps(render(), 'collections').value, 'season:3');
-  assert.equal(uiProps(render(), 'collections').options.length, 2);
-  await event('collections', 'season:4');
-  assert.equal(uiProps(render(), 'media-title').text, 'Season 4');
+  await event('sources', 'likes');
+  assert.equal(uiProps(render(), 'media-title').text, 'Liked video');
   assert.equal(uiProps(render(), 'outside-count').text, '另有 1 项不在此列表');
   assert.equal(uiProps(render(), 'enqueue-button').text, '加入待下载（1）');
   await view.event(state, { node: 'review', type: 'press' }, ctx);
   assert.equal(uiProps(render(), 'media-title').text, 'Folder 2');
   await view.event(state, { node: 'remove-' + encodeURIComponent('https://www.bilibili.com/video/av2?p=1'), type: 'press' }, ctx);
   assert.equal(uiProps(render(), 'batch'), undefined);
-  assert.equal(uiProps(render(), 'media-title').text, 'Season 4');
+  assert.equal(uiProps(render(), 'media-title').text, 'Liked video');
 });
 
 test('history and pagination publish selectable rows without waiting for artwork', async () => {

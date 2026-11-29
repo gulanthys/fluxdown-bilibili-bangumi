@@ -1,5 +1,5 @@
 // Account library browser. runtime.js supplies the authenticated API helpers.
-var biliLibrarySources = ['history', 'favorites', 'likes', 'collections'];
+var biliLibrarySources = ['history', 'favorites', 'likes'];
 // Leave room under the host's 128-image quota for the avatar and the next request.
 var biliLibraryCoverLimit = 100;
 var biliLibraryArtworkBatchSize = 4;
@@ -8,36 +8,34 @@ var biliLibraryItemLimit = 400;
 var biliLibraryLogo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAiCAYAAAA+stv/AAAA0ElEQVR42u2XwQ3EMAgE6WxLo6NrwQ1dD8nnIuURmwVjGUX34AfsJMZgRD5f2Wp/AMPh+FlUwI4nE7SAeMsAQBDiLo7ZGrhDKOGvtLijCNmkXliRxN8aOy7iS7IMLMAK8T6EIY6EZjPOuVjczv3QdLLFexBdACzs/WAAVg+gMIASPkwTcgPow3Wyko9AXABMQi9wCEADZ60ZAKWKcHRdEYifBrimXiMLlAaAczR7RjDViFgITPgfJYfR9nFc4kFS4kk2U2j+uOqb0fbd8P3r+Qn0tdS2sZm1AQAAAABJRU5ErkJggg==';
 var biliLibraryStrings = {
   en: {
-    history: 'Watch history', favorites: 'Favorites', likes: 'Liked videos', collections: 'Creator collections',
-    untitled: 'Untitled video', user: 'Bilibili user', unnamedFolder: 'Unnamed folder', collection: 'Collection', series: 'Series',
+    history: 'Watch history', favorites: 'Favorites', likes: 'Liked videos',
+    untitled: 'Untitled video', user: 'Bilibili user', unnamedFolder: 'Unnamed folder',
     needsLogin: 'Sign in to Bilibili or configure a cookie first.', invalidLogin: 'Your Bilibili session is no longer valid. Sign in again.',
     noResults: 'No downloadable videos.', loadError: 'Could not load content: {detail}',
     created: 'Tasks created: {count}.', failed: 'Failed: {count}. Only failed items will be retried.', deferred: 'Not attempted: {count}. These items are still selected.',
     uid: 'UID {uid}', accountRequired: 'Sign in to browse your account content.',
-    folder: 'Folder', chooseCollection: 'Choose a collection', noCollections: 'No collections found.',
-    creatorInput: 'Creator UID (leave blank to use your own)', findCollections: 'Find collections', moreCollections: 'More collections',
+    folder: 'Folder',
     refresh: 'Refresh', more: 'Load more videos', reading: 'Loading from Bilibili…',
     limit: 'Showing the first {count} videos in this view.',
     enqueueing: 'Adding tasks…', enqueue: 'Add to queue ({count})',
     outside: '{count} outside this list', review: 'View selected', back: 'Back to browsing', remove: 'Remove',
     watched: 'Watched {time}', complete: 'Watched', part: 'Part {number}', episode: 'Episode',
-    queued: 'In download queue', invalidUid: 'The creator UID must be a positive integer.',
+    queued: 'In download queue',
   },
   zh: {
-    history: '观看历史', favorites: '收藏夹', likes: '点赞视频', collections: 'UP 主合集',
-    untitled: '未命名视频', user: 'Bilibili 用户', unnamedFolder: '未命名收藏夹', collection: '合集', series: '系列',
+    history: '观看历史', favorites: '收藏夹', likes: '点赞视频',
+    untitled: '未命名视频', user: 'Bilibili 用户', unnamedFolder: '未命名收藏夹',
     needsLogin: '请先登录 Bilibili 或配置 Cookie。', invalidLogin: 'Bilibili 登录状态无效，请重新登录。',
     noResults: '没有可下载的视频。', loadError: '加载失败：{detail}',
     created: '已创建 {count} 个任务。', failed: '失败 {count} 个，仅重试失败项。', deferred: '另有 {count} 项未尝试，仍保留在选择中。',
     uid: 'UID {uid}', accountRequired: '登录后可浏览账户内容。',
-    folder: '收藏夹', chooseCollection: '选择合集', noCollections: '没有找到合集。',
-    creatorInput: 'UP 主 UID（留空使用当前账号）', findCollections: '查找合集', moreCollections: '更多合集',
+    folder: '收藏夹',
     refresh: '刷新', more: '加载更多视频', reading: '正在读取 Bilibili…',
     limit: '此处最多显示前 {count} 条视频。',
     enqueueing: '加入中…', enqueue: '加入待下载（{count}）',
     outside: '另有 {count} 项不在此列表', review: '查看已选', back: '返回浏览', remove: '移除',
     watched: '已看 {time}', complete: '已看完', part: '第 {number} P', episode: '番剧',
-    queued: '已加入待下载', invalidUid: 'UP 主 UID 必须是正整数。',
+    queued: '已加入待下载',
   },
 };
 
@@ -194,33 +192,6 @@ async function biliLibraryFolders(state) {
   }
 }
 
-async function biliLibraryCollections(state, page) {
-  var mid = state.collectionMid || state.uid;
-  var query = biliLibraryQuery({ mid: mid, page_num: page, page_size: 20, web_location: '333.1387' });
-  var data = await apiGet('/x/polymer/web-space/seasons_series_list?' + query, state.ctx, state.cookie);
-  var listing = data.items_lists || data;
-  var seasons = listing.seasons_list || [];
-  var series = listing.series_list || [];
-  state.collectionPage = page;
-  state.moreCollections = page * 20 < Number(listing.page && listing.page.total || 0);
-  if (page === 1) state.collections = [];
-  var existing = new Set(state.collections.map(function (item) { return item.id; }));
-  function add(kind, item) {
-    var meta = item.meta || {};
-    var numericId = meta[kind + '_id'] || item[kind + '_id'] || item.id;
-    if (!numericId) return;
-    var id = kind + ':' + numericId;
-    if (existing.has(id)) return;
-    existing.add(id);
-    state.collections.push({ id: id, title: biliLibraryText(meta.name || item.name || item.title) });
-  }
-  seasons.forEach(function (item) { add('season', item); });
-  series.forEach(function (item) { add('series', item); });
-  if (!state.collectionId || !state.collections.some(function (item) { return item.id === state.collectionId; })) {
-    state.collectionId = state.collections.length ? state.collections[0].id : '';
-  }
-}
-
 async function biliLibraryFetch(state) {
   var data, rows = [];
   if (state.source === 'history') {
@@ -261,22 +232,6 @@ async function biliLibraryFetch(state) {
     if (!Array.isArray(rows)) rows = [];
     state.hasNext = rows.length >= 20;
     rows = rows.map(function (entry) { return biliLibraryNormalizeVideo(entry, entry.title); });
-  } else {
-    if (!state.collectionId) return [];
-    var split = state.collectionId.split(':');
-    var collectionId = split[1];
-    if (split[0] === 'season') {
-      var query = biliLibraryQuery({ mid: state.collectionMid || state.uid, season_id: collectionId,
-        page_num: state.page, page_size: 20, web_location: '333.1387' });
-      data = await apiGet('/x/polymer/web-space/seasons_archives_list?' + query, state.ctx, state.cookie);
-      rows = data.archives || [];
-      state.hasNext = state.page * 20 < Number(data.page && data.page.total || 0);
-    } else {
-      data = await apiGet('/x/series/archives?' + biliLibraryQuery({ mid: state.collectionMid || state.uid, series_id: collectionId, only_normal: true, sort: 'desc', pn: state.page, ps: 20 }), state.ctx, state.cookie);
-      rows = data && data.archives || [];
-      state.hasNext = !!(data && data.page && state.page * Number(data.page.ps || 20) < Number(data.page.count || 0));
-    }
-    rows = rows.map(function (entry) { return biliLibraryNormalizeVideo(entry, entry.title); });
   }
   var seen = new Set();
   return rows.filter(function(item) {
@@ -301,15 +256,8 @@ async function biliLibraryLoad(state, reset, keepFilters) {
   state.empty = false;
   state.ctx.refresh();
   try {
-    if (state.source === 'collections' && state.collectionMid) {
-      state.cookie = await effectiveCookie(state.ctx);
-    } else if (!state.uid) {
-      await biliLibraryGetUser(state);
-    }
-    if (reset && !keepFilters) {
-      if (state.source === 'favorites') await biliLibraryFolders(state);
-      if (state.source === 'collections') await biliLibraryCollections(state, 1);
-    }
+    if (!state.uid) await biliLibraryGetUser(state);
+    if (reset && !keepFilters && state.source === 'favorites') await biliLibraryFolders(state);
     var items = await biliLibraryFetch(state);
     if (!reset && state.items.length) {
       var seen = new Set(state.items.map(function (item) { return item.url; }));
@@ -334,9 +282,8 @@ function biliLibraryState(ctx) {
     ctx: ctx, source: 'history', busy: false, error: null, empty: false, accountName: '', uid: '', cookie: '', avatar: '',
     avatarUrl: '', artworkTimer: null,
     page: 1, hasNext: false, listRevision: 0, nextCursor: null,
-    folders: [], folderId: '', collections: [], collectionId: '', items: [], covers: new Map(), selected: {}, queued: {},
+    folders: [], folderId: '', items: [], covers: new Map(), selected: {}, queued: {},
     enqueueBusy: false, enqueueResult: null, enqueueError: '', reviewing: false,
-    collectionInput: '', collectionMid: '', collectionPage: 1, moreCollections: false,
   };
 }
 
@@ -408,19 +355,6 @@ function biliLibraryRender(state, ctx) {
         return { value: folder.id, label: folder.title || t('unnamedFolder') };
       }), disabled: state.busy }));
   }
-  if (state.source === 'collections') {
-    filters.push(h('input', { key: 'up-input', value: state.collectionInput, placeholder: t('creatorInput'), disabled: state.busy }),
-      h('button', { key: 'up-load', text: t('findCollections'), disabled: state.busy }));
-    if (state.collections.length) {
-      filters.push(h('select', { key: 'collections', value: state.collectionId, placeholder: t('chooseCollection'),
-        options: state.collections.map(function (item) {
-          return { value: item.id, label: item.title || t(item.id.indexOf('season:') === 0 ? 'collection' : 'series') };
-        }), disabled: state.busy }));
-    }
-    if (state.moreCollections) {
-      filters.push(h('button', { key: 'collections-more', text: t('moreCollections'), disabled: state.busy }));
-    }
-  }
   var refresh = h('button', { key: 'refresh', text: t('refresh'), variant: 'ghost', disabled: state.busy });
   var rows = (state.reviewing ? selected.map(function (url) { return state.selected[url]; }) : state.items).map(function (item) {
     var key = encodeURIComponent(item.url);
@@ -472,7 +406,7 @@ function biliLibraryRender(state, ctx) {
       rows.length > 0 && h('stack', { key: 'rows', gap: 'sm' }, rows),
       !state.reviewing && state.error && h('callout', { key: 'error', text: t(state.error.key, state.error.params), tone: 'danger' }),
       !state.reviewing && state.empty && !state.busy && h('empty', { key: 'message',
-        title: t(state.source === 'collections' && !state.collections.length ? 'noCollections' : 'noResults') }),
+        title: t('noResults') }),
       !state.reviewing && (state.busy || state.hasNext) && h('stack', { key: 'list-end', align: 'center', padding: 'md' },
         state.busy ? h('spinner', { key: 'loading', label: t('reading') })
           : state.items.length < biliLibraryItemLimit ? h('button', { key: 'more', text: t('more') })
@@ -490,36 +424,6 @@ flux.ui.view('library', {
   async event(state, ev, ctx) {
     var node = String(ev.node || '').split('/').pop();
     if (state.busy) return;
-    if (node === 'up-input' && ev.type === 'change') { state.collectionInput = String(ev.value || ''); return; }
-    if ((node === 'up-load' && ev.type === 'press') || (node === 'up-input' && ev.type === 'submit')) {
-      var mid = String(ev.type === 'submit' ? ev.value || '' : state.collectionInput).trim();
-      if (mid && !/^[1-9]\d*$/.test(mid)) {
-        state.error = { key: 'invalidUid' };
-        ctx.refresh();
-        return;
-      }
-      state.collectionMid = mid;
-      state.collectionInput = mid;
-      state.collectionId = '';
-      state.ctx = ctx;
-      await biliLibraryLoad(state, true);
-      return;
-    }
-    if (ev.type === 'press' && node === 'collections-more' && state.moreCollections) {
-      state.busy = true;
-      state.error = null;
-      state.ctx = ctx;
-      ctx.refresh();
-      try {
-        await biliLibraryCollections(state, state.collectionPage + 1);
-      } catch (error) {
-        state.error = biliLibraryErrorMessage(error, 'loadError');
-      } finally {
-        state.busy = false;
-        ctx.refresh();
-      }
-      return;
-    }
     if (node === 'sources' && ev.type === 'change') {
       if (biliLibrarySources.indexOf(ev.value) >= 0 && ev.value !== state.source) {
         state.source = ev.value;
@@ -538,9 +442,6 @@ flux.ui.view('library', {
     }
     if (node === 'folders' && ev.type === 'change') {
       state.folderId = String(ev.value || ''); state.ctx = ctx; await biliLibraryLoad(state, true, true); return;
-    }
-    if (node === 'collections' && ev.type === 'change') {
-      state.collectionId = String(ev.value || ''); state.ctx = ctx; await biliLibraryLoad(state, true, true); return;
     }
     if (node === 'enqueue-button' && ev.type === 'press') { state.ctx = ctx; await biliLibraryEnqueue(state); return; }
     if (node === 'review' && ev.type === 'press') {
