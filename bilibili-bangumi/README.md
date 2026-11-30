@@ -92,6 +92,8 @@ Open **Bilibili Library** from the activity bar in GPUI or Web. Paste share text
 
 The account header sits above the browse tabs, slightly inset on both sides.
 
+Switching back to a previously loaded tab restores its list and pagination for the current window session. Use **Refresh** to fetch new results.
+
 Watch history, favorites, and account likes require and reuse the plugin login state. Select entries and add them in batches of up to 20. A failed item does not re-enqueue items already created in the same batch. Regular creator submissions enqueue the part indicated by the list, or part 1 when unspecified; they do not enqueue the entire UGC collection. The `tasks` permission is used to create tasks and must be authorized in the client after upgrading.
 
 Video titles, metadata, and selection controls are available as soon as the list arrives. Once the list is shown, the avatar and cover thumbnails load in batches of up to four without a fixed pause between batches.

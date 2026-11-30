@@ -1631,6 +1631,28 @@ async function biliLibraryLoad(state, reset, keepFilters) {
   }
 }
 
+async function biliLibrarySwitchSource(state, source) {
+  biliLibraryCancelArtwork(state);
+  if (!state.error) {
+    state.pages.set(state.source, {
+      page: state.page, nextCursor: state.nextCursor, hasNext: state.hasNext,
+      items: state.items, empty: state.empty, creator: state.creator,
+    });
+  }
+  state.source = source;
+  var saved = state.pages.get(source);
+  if (!saved) {
+    state.creator = null;
+    await biliLibraryLoad(state, true);
+    return;
+  }
+  state.pages.delete(source);
+  Object.assign(state, saved);
+  state.listRevision++;
+  state.error = null;
+  if (state.ctx.images && (state.items.length || state.covers.size)) biliLibraryScheduleArtwork(state);
+}
+
 function biliLibraryState(ctx) {
   return {
     ctx: ctx, source: 'home', busy: false, error: null, empty: false, accountName: '', uid: '', cookie: '', avatar: '',
@@ -1638,6 +1660,7 @@ function biliLibraryState(ctx) {
     page: 1, hasNext: false, listRevision: 0, nextCursor: null,
     folders: [], folderId: '', items: [], covers: new Map(), selected: {}, queued: {},
     creator: null,
+    pages: new Map(),
     enqueueBusy: false, enqueueResult: null, enqueueError: '', reviewing: false,
   };
 }
@@ -1792,10 +1815,8 @@ flux.ui.view('library', {
     if (state.busy) return;
     if (node === 'sources' && ev.type === 'change') {
       if (biliLibrarySources.indexOf(ev.value) >= 0 && ev.value !== state.source) {
-        state.source = ev.value;
-        state.creator = null;
         state.ctx = ctx;
-        await biliLibraryLoad(state, true);
+        await biliLibrarySwitchSource(state, ev.value);
       }
       return;
     }

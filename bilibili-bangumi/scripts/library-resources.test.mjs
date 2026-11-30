@@ -191,6 +191,7 @@ test('history and pagination publish selectable rows without waiting for artwork
 test('loading more appends history with playback details and preserves selection through a failed batch', async () => {
   const library = {};
   const seen = [];
+  let historyRequests = 0;
   let failure = true;
   const ctx = { refresh() {} };
   const flux = { settings: { cookies: 'SESSDATA=test' },
@@ -201,6 +202,8 @@ test('loading more appends history with playback details and preserves selection
       if (url.includes('/rcmd')) return json({ item: [] });
       if (url.includes('/nav')) return json({ isLogin: true, mid: 42, uname: 'Tester' });
       const second = url.includes('max=7');
+      assert.ok(url.includes('/history/cursor'), url);
+      historyRequests++;
       const item = (page, progress) => ({
         title: 'History entry', author_name: 'Creator', duration: 378, progress,
         view_at: new Date(2025, 0, 2, 12).getTime() / 1000,
@@ -229,6 +232,9 @@ test('loading more appends history with playback details and preserves selection
   assert.equal(uiProps(render(), 'media-details').text, 'Creator · Watched 02:05');
   await choose(first);
   await press('more');
+  await view.event(state, { node: 'sources', type: 'change', value: 'home' }, ctx);
+  await view.event(state, { node: 'sources', type: 'change', value: 'history' }, ctx);
+  assert.equal(historyRequests, 2);
   const tree = render();
   assert.equal(uiProps(tree, 'more'), undefined);
   assert.equal(tree.children.find(node => node.type === 'scroll').children[0].children.length, 2);
