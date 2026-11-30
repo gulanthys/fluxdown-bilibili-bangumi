@@ -98,6 +98,8 @@ Watch history, favorites, and account likes require and reuse the plugin login s
 
 Video titles, metadata, and selection controls are available as soon as the list arrives. On hosts that support background images, covers download without blocking view events. Older hosts keep the 400 ms grace period so quick tab switches can skip pending artwork. Artwork loads in batches of up to four.
 
+While a video cover is loading or unavailable, a neutral placeholder occupies the same 96 × 54 slot.
+
 ## Parsing flow
 
 The plugin operates in two stages:

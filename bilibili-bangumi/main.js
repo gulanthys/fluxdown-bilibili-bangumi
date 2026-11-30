@@ -1325,6 +1325,8 @@ var biliLibraryArtworkBatchSize = 4;
 var biliLibraryItemLimit = 400;
 // Transparent 32×34 PNG: the Bilibili TV mark, independent of network access.
 var biliLibraryLogo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAiCAYAAAA+stv/AAAA0ElEQVR42u2XwQ3EMAgE6WxLo6NrwQ1dD8nnIuURmwVjGUX34AfsJMZgRD5f2Wp/AMPh+FlUwI4nE7SAeMsAQBDiLo7ZGrhDKOGvtLijCNmkXliRxN8aOy7iS7IMLMAK8T6EIY6EZjPOuVjczv3QdLLFexBdACzs/WAAVg+gMIASPkwTcgPow3Wyko9AXABMQi9wCEADZ60ZAKWKcHRdEYifBrimXiMLlAaAczR7RjDViFgITPgfJYfR9nFc4kFS4kk2U2j+uOqb0fbd8P3r+Qn0tdS2sZm1AQAAAABJRU5ErkJggg==';
+// Neutral rounded 96×54 PNG: matches the cover slot without stretching the logo.
+var biliLibraryCoverPlaceholder = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAYAAAA4T5zSAAAAv0lEQVR42u3csQrCMBSG0Szu2TvVJ72PbgiJVHAS9V/O8EGh2z1ps91WVe1SHx2jc3TXVzvXbPt15vvhtl4a1H861syfAIafQWj7t2MgmbrTH/4Kmgs3ezE3Q8gGAAAAgwAAQAAACAAAAQAgAAAEAIAAABAAAAIAQAAACAAAAQAgAAAEAIAAABAAAAIAQAAACAAAfQBgVUGuuarAso5cc1mHdTW55roaX0Ho9JeVZdHhv6ws21na98MLt94s7XsAAMUOTKTPpysAAAAASUVORK5CYII=';
 var biliLibraryStrings = {
   en: {
     history: 'Watch history', favorites: 'Favorites', likes: 'Liked videos',
@@ -1811,8 +1813,7 @@ function biliLibraryRender(state, ctx) {
     var secondary = [item.owner, part === item.title ? '' : part, watched].filter(Boolean).join(' · ');
     return h('stack', { key: 'media-' + key, direction: 'row', gap: 'md', align: 'center', padding: 'xs' },
       !state.reviewing && h('checkbox', { key: 'toggle-' + key, checked: !!state.selected[item.url], disabled: queued || state.enqueueBusy }),
-      cover ? h('image', { key: 'cover', src: cover, width: 96, height: 54 })
-        : h('image', { key: 'missing-cover', src: biliLibraryLogo, width: 96, height: 54 }),
+      h('image', { key: 'cover', src: cover || biliLibraryCoverPlaceholder, width: 96, height: 54 }),
       h('stack', { grow: true, gap: 'xs' },
         h('text', { key: 'media-title', text: item.title || t('untitled'), weight: 'semibold', truncate: true }),
         secondary ? h('text', { key: 'media-details', text: secondary, tone: 'muted', size: 'sm', truncate: true }) : null),

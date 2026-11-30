@@ -154,13 +154,14 @@ test('history and pagination publish selectable rows without waiting for artwork
   const view = views.get('library'), state = await view.init(ctx);
   await view.event(state, { node: 'sources', type: 'change', value: 'history' }, ctx);
   const render = () => view.render(state, ctx);
-  const row = id => uiProps(render(), 'media-' + encodeURIComponent('https://www.bilibili.com/video/av' + id + '?p=1'));
+  const rowNode = id => render().children.flatMap(node => node.children)
+    .flatMap(node => node.children).find(node => node.props.key === 'media-' + encodeURIComponent('https://www.bilibili.com/video/av' + id + '?p=1'));
   const toggle = id => 'toggle-' + encodeURIComponent('https://www.bilibili.com/video/av' + id + '?p=1');
   assert.equal(uiProps(render(), 'media-title').text, 'Video 1');
   assert.ok(uiProps(render(), 'more'));
-  assert.ok(uiProps(render(), 'missing-cover'));
+  assert.match(uiProps(render(), 'cover').src, /^data:image\/png;base64,/);
   await view.event(state, { node: 'more', type: 'press' }, ctx);
-  assert.ok(row(7));
+  assert.ok(rowNode(7));
   await view.event(state, { node: toggle(7), type: 'change', value: true }, ctx);
   assert.equal(uiProps(render(), toggle(7)).checked, true);
   assert.deepEqual(requests, []);
@@ -170,7 +171,8 @@ test('history and pagination publish selectable rows without waiting for artwork
   assert.deepEqual(requests, ['1.jpg', '2.jpg', '3.jpg', 'avatar.jpg']);
   slow.resolve();
   await firstBatch;
-  assert.equal(uiProps(render(), 'cover').src, 'flux-image:2.jpg');
+  assert.match(uiProps(rowNode(1), 'cover').src, /^data:image\/png;base64,/);
+  assert.equal(uiProps(rowNode(2), 'cover').src, 'flux-image:2.jpg');
   await timers.next();
   assert.deepEqual(requests.slice(4), ['4.jpg', '5.jpg', '6.jpg']);
 
@@ -218,13 +220,17 @@ test('a background cover finishing after a tab switch cannot update the new list
   assert.ok(pending.has(oldCover));
   await view.event(state, { node: 'sources', type: 'change', value: 'history' }, ctx);
   assert.equal(uiProps(render(), 'media-title').text, 'History video');
-  assert.ok(uiProps(render(), 'missing-cover'));
+  const placeholder = uiProps(render(), 'cover');
+  const png = Buffer.from(placeholder.src.split(',')[1], 'base64');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [96, 54]);
   await pending.get(oldCover)('flux-image:old');
   assert.deepEqual(released, ['flux-image:old']);
-  assert.ok(uiProps(render(), 'missing-cover'));
+  assert.equal(uiProps(render(), 'cover').src, placeholder.src);
   await timers.next();
   await pending.get(newCover)('flux-image:new');
-  assert.equal(uiProps(render(), 'cover').src, 'flux-image:new');
+  const loaded = uiProps(render(), 'cover');
+  assert.equal(loaded.src, 'flux-image:new');
+  assert.deepEqual([loaded.width, loaded.height], [placeholder.width, placeholder.height]);
   view.dispose(state);
 });
 
