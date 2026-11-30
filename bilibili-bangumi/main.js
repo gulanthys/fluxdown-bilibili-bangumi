@@ -1424,12 +1424,12 @@ function biliLibraryCancelArtwork(state) {
 }
 
 function biliLibraryScheduleArtwork(state, pending) {
-  // Let the list render before the first batch. Subsequent timer callbacks
-  // still yield to queued view events without a fixed delay between batches.
+  // Give quick tab switches a chance to cancel artwork before it reaches the host queue.
+  // Once started, yield between batches without adding a fixed delay.
   state.artworkTimer = flux.timers.setTimeout(async function () {
     state.artworkTimer = null;
     await biliLibraryArtworkBatch(state, pending);
-  }, pending ? 0 : 100);
+  }, pending ? 0 : 400);
 }
 
 async function biliLibraryArtworkBatch(state, pending) {
