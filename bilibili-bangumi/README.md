@@ -161,7 +161,9 @@ Playback URLs are short-lived. FluxDown re-resolves them on start or resume. Hos
 
 ## Version
 
-Current version: `1.3.1`
+Current version: `1.3.3`
+
+`1.3.3`: restores previously visited tabs without refetching, uses background cover loading on supporting hosts, and keeps cover placeholders at a fixed 16:9 ratio. Older hosts retain deferred cover loading.
 
 `1.3.1`: moved the Bilibili logo and account header above the browse tabs and inset the header on both sides.
 

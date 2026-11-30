@@ -6,7 +6,7 @@
 
 | FluxDown identity | 目录 | 版本 | 功能 |
 | --- | --- | --- | --- |
-| `gulanthys@bilibili-bangumi` | [`bilibili-bangumi/`](./bilibili-bangumi/) | `1.3.1` | FluxDown 0.6.8 兼容版：调整活动页页眉位置与留白 |
+| `gulanthys@bilibili-bangumi` | [`bilibili-bangumi/`](./bilibili-bangumi/) | `1.3.3` | FluxDown 0.6.8 兼容版：标签页缓存、后台封面与固定比例占位 |
 
 ## 目录结构
 
