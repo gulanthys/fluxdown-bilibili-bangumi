@@ -188,6 +188,46 @@ test('history and pagination publish selectable rows without waiting for artwork
   assert.equal(await timers.next(), false);
 });
 
+test('a background cover finishing after a tab switch cannot update the new list', async () => {
+  const timers = artworkTimers();
+  const pending = new Map(), released = [];
+  const ctx = { refresh() {}, images: {
+    loadInBackground({ url }, callback) { pending.set(url, callback); },
+    async release(src) { released.push(src); },
+  } };
+  let view;
+  const oldCover = 'https://i0.hdslb.com/home.jpg';
+  const newCover = 'https://i0.hdslb.com/history.jpg';
+  vm.runInNewContext(main, { flux: {
+    timers, settings: { cookies: 'SESSDATA=test' }, storage: { get: async () => null },
+    ui: { h: uiNode, view(id, def) { if (id === 'library') view = def; } },
+    async fetch({ url }) {
+      let data;
+      if (url.includes('/rcmd')) data = { item: [{ bvid: 'BV1nfj86AEAo', title: 'Home video', pic: oldCover }] };
+      else if (url.includes('/nav')) data = { isLogin: true, mid: 42 };
+      else if (url.includes('/history/cursor')) data = { list: [
+        { title: 'History video', cover: newCover, history: { business: 'archive', oid: 42 } },
+      ] };
+      else throw new Error(url);
+      return { status: 200, body: JSON.stringify({ code: 0, data }) };
+    },
+  } });
+  const state = await view.init(ctx);
+  const render = () => view.render(state, ctx);
+  await timers.next();
+  assert.ok(pending.has(oldCover));
+  await view.event(state, { node: 'sources', type: 'change', value: 'history' }, ctx);
+  assert.equal(uiProps(render(), 'media-title').text, 'History video');
+  assert.ok(uiProps(render(), 'missing-cover'));
+  await pending.get(oldCover)('flux-image:old');
+  assert.deepEqual(released, ['flux-image:old']);
+  assert.ok(uiProps(render(), 'missing-cover'));
+  await timers.next();
+  await pending.get(newCover)('flux-image:new');
+  assert.equal(uiProps(render(), 'cover').src, 'flux-image:new');
+  view.dispose(state);
+});
+
 test('loading more appends history with playback details and preserves selection through a failed batch', async () => {
   const library = {};
   const seen = [];

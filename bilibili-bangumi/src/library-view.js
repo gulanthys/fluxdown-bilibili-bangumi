@@ -80,10 +80,14 @@ function biliLibraryDate(value) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
 
-async function biliLibraryImage(ctx, url, width, height, circle) {
+function biliLibraryImageOptions(url, width, height) {
   var source = String(url || '').replace(/^\/\//, 'https://').replace(/^http:\/\//i, 'https://');
-  if (!ctx.images || !/^https:\/\/i[0-3]\.hdslb\.com\//i.test(source)) return '';
-  var options = { url: source, maxWidth: width, maxHeight: height };
+  return /^https:\/\/i[0-3]\.hdslb\.com\//i.test(source) ? { url: source, maxWidth: width, maxHeight: height } : null;
+}
+
+async function biliLibraryImage(ctx, url, width, height, circle) {
+  var options = biliLibraryImageOptions(url, width, height);
+  if (!options) return '';
   try {
     var shape = circle ? { circle: true } : { cornerRadius: 12 };
     try {
@@ -110,10 +114,11 @@ function biliLibraryScheduleArtwork(state, pending) {
   state.artworkTimer = flux.timers.setTimeout(async function () {
     state.artworkTimer = null;
     await biliLibraryArtworkBatch(state, pending);
-  }, pending ? 0 : 400);
+  }, pending || state.ctx.images.loadInBackground ? 0 : 400);
 }
 
 async function biliLibraryArtworkBatch(state, pending) {
+  if (state.artworkActive) return;
   var loadAvatar = !pending && state.avatarUrl && !state.avatar;
   if (!pending) {
     var recent = new Set(state.items.slice(-biliLibraryCoverLimit).map(function (item) { return item.cover; }));
@@ -132,6 +137,9 @@ async function biliLibraryArtworkBatch(state, pending) {
     pending = Array.from(recent).filter(function (url) { return !state.covers.has(url); });
   }
   var batch = pending.splice(0, biliLibraryArtworkBatchSize - (loadAvatar ? 1 : 0));
+  if (state.ctx.images.loadInBackground) {
+    return biliLibraryStartBackgroundArtwork(state, pending, batch, loadAvatar);
+  }
   var jobs = batch.map(async function (url) {
     var src = await biliLibraryImage(state.ctx, url, 192, 108);
     if (src) state.covers.set(url, src);
@@ -144,6 +152,56 @@ async function biliLibraryArtworkBatch(state, pending) {
   }
   if ((await Promise.all(jobs)).some(Boolean)) state.ctx.refresh();
   if (pending.length) biliLibraryScheduleArtwork(state, pending);
+}
+
+function biliLibraryStartBackgroundArtwork(state, pending, batch, loadAvatar) {
+  var ctx = state.ctx;
+  var items = state.items;
+  var remaining = batch.length + (loadAvatar ? 1 : 0);
+  if (!remaining) return;
+  state.artworkActive = true;
+  var unused = new Set();
+
+  async function received(url, circle, src) {
+    if (src) {
+      if (circle) state.avatar = src;
+      else if (state.items === items) state.covers.set(url, src);
+      else unused.add(src);
+      if (circle || state.items === items) ctx.refresh();
+    }
+    if (--remaining) return;
+    if (unused.size) {
+      state.covers.forEach(function (ref) { unused.delete(ref); });
+      unused.delete(state.avatar);
+      await Promise.allSettled(Array.from(unused, function (ref) { return ctx.images.release(ref); }));
+    }
+    state.artworkActive = false;
+    if (state.artworkTimer !== null) return;
+    if (state.items !== items) {
+      if (state.items.length || state.covers.size) biliLibraryScheduleArtwork(state);
+    } else if (pending.length) {
+      biliLibraryScheduleArtwork(state, pending);
+    }
+  }
+
+  function start(url, circle) {
+    var options = biliLibraryImageOptions(url, circle ? 72 : 192, circle ? 72 : 108);
+    if (options) {
+      try {
+        ctx.images.loadInBackground(Object.assign(options, circle ? { circle: true } : { cornerRadius: 12 }),
+          function (src) { return received(url, circle, src); });
+        return;
+      } catch (error) {
+        // The host may reject an image when its background queue is full.
+      }
+    }
+    return received(url, circle, null);
+  }
+
+  // A rejected submission can complete synchronously; account for every job.
+  var rejected = batch.map(function (url) { return start(url, false); });
+  if (loadAvatar) rejected.push(start(state.avatarUrl, true));
+  return Promise.all(rejected);
 }
 
 function biliLibraryNormalizeVideo(raw, fallback) {
@@ -337,7 +395,7 @@ async function biliLibrarySwitchSource(state, source) {
 function biliLibraryState(ctx) {
   return {
     ctx: ctx, source: 'home', busy: false, error: null, empty: false, accountName: '', uid: '', cookie: '', avatar: '',
-    avatarUrl: '', artworkTimer: null,
+    avatarUrl: '', artworkTimer: null, artworkActive: false,
     page: 1, hasNext: false, listRevision: 0, nextCursor: null,
     folders: [], folderId: '', items: [], covers: new Map(), selected: {}, queued: {},
     creator: null,
